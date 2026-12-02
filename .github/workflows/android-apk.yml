@@ -1,49 +1,983 @@
 
-name: Build Video Master APK
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IRONPULSE // AI Gym Coach</title>
+  <style>
+    :root {
+      --bg: #080a0f;
+      --surface: #11151f;
+      --surface-2: #191f2e;
+      --border: rgba(255, 255, 255, 0.08);
+      --volt: #c8ff00;
+      --volt-glow: rgba(200, 255, 0, 0.25);
+      --cyan: #00e5ff;
+      --danger: #ff4757;
+      --text: #f8fafc;
+      --muted: #8b95a5;
+    }
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 92px;
+      overflow-x: hidden;
+    }
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    /* TOP BAR */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(8, 10, 15, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+    .brand {
+      font-weight: 900;
+      font-size: 1.15rem;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+    .brand span {
+      color: var(--volt);
+    }
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+    .timer-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--volt);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.13'
+    .timer-pill.running {
+      border-color: var(--volt);
+      box-shadow: 0 0 12px var(--volt-glow);
+    }
 
-      - name: Extract Video Master project
-        run: |
-          mkdir extracted
-          unzip -q "$(find . -maxdepth 1 -name '*.zip' | head -n 1)" -d extracted
-          SETTINGS=$(find extracted -name settings.gradle.kts -print -quit)
-          test -n "$SETTINGS"
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+    .container {
+      padding: 16px;
+      max-width: 520px;
+      margin: auto;
+    }
 
-      - name: Build APK
-        run: gradle -p "$PROJECT_DIR" assembleDebug
+    /* HERO STATS */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Video-Master-APK
-          path: extracted/**/app/build/outputs/apk/debug/*.apk
+    .stat-card {
+      background: linear-gradient(145deg, var(--surface-2), var(--surface));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--volt);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-lbl {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    /* CARDS & INPUTS */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      font-weight: 800;
+      margin: 0 0 12px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* CHIPS */
+    .chip-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      scrollbar-width: none;
+    }
+    .chip-row::-webkit-scrollbar { display: none; }
+
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .chip:active { transform: scale(0.95); }
+
+    .chip.active {
+      background: var(--volt);
+      color: #080a0f;
+      border-color: var(--volt);
+    }
+
+    input, textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      outline: none;
+      margin-top: 8px;
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--volt);
+    }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      background: var(--volt);
+      color: #080a0f;
+      border: none;
+      border-radius: 14px;
+      padding: 14px;
+      font-weight: 900;
+      font-size: 0.95rem;
+      letter-spacing: 0.3px;
+      margin-top: 12px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px var(--volt-glow);
+      transition: transform 0.08s ease;
+    }
+
+    .btn-primary:active { transform: scale(0.97); }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .btn-secondary:active { transform: scale(0.96); }
+
+    /* LOG LIST */
+    .log-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .log-item:last-child { border-bottom: none; }
+    .log-name { font-weight: 800; font-size: 0.95rem; }
+    .log-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .log-badge {
+      background: rgba(200, 255, 0, 0.12);
+      color: var(--volt);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* TIMER & STOPWATCH */
+    .clock-display {
+      font-size: 3.4rem;
+      font-weight: 900;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -1px;
+      margin: 14px 0;
+      color: var(--text);
+    }
+
+    .clock-display.alerting {
+      color: var(--danger);
+      animation: pulse 0.6s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.05); }
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface-2);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px;
+      border-radius: 9px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: var(--surface);
+      color: var(--volt);
+    }
+
+    .timer-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .lap-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--surface-2);
+      border-radius: 10px;
+      margin-top: 6px;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* AI COACH CARDS */
+    .coach-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-top: 10px;
+    }
+
+    .coach-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .coach-ex-title {
+      font-weight: 900;
+      font-size: 1rem;
+      color: var(--text);
+    }
+
+    .coach-ex-sub {
+      font-size: 0.8rem;
+      color: var(--volt);
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .coach-tip {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin: 8px 0 12px 0;
+      line-height: 1.4;
+    }
+
+    .coach-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .mini-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 9px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mini-btn.volt {
+      border-color: rgba(200, 255, 0, 0.35);
+      color: var(--volt);
+    }
+
+    /* FLOATING GLASS BOTTOM NAV */
+    nav {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      max-width: 492px;
+      margin: auto;
+      background: rgba(25, 31, 46, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 22px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px;
+      z-index: 60;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    nav button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 8px 4px;
+      border-radius: 16px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    nav button.active {
+      background: rgba(200, 255, 0, 0.14);
+      color: var(--volt);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">⚡ IRON<span>PULSE</span></div>
+    <div id="top-timer-pill" class="timer-pill" onclick="switchTab('timer')">
+      ⏱ <span id="mini-clock">01:30</span>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <!-- TAB 1: WORKOUT DASHBOARD -->
+    <div id="tab-log">
+      <div class="hero-grid">
+        <div class="stat-card">
+          <div class="stat-val" id="stat-sets">0</div>
+          <div class="stat-lbl">Sets Today</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-vol">0</div>
+          <div class="stat-lbl">Volume (kg)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-ex">0</div>
+          <div class="stat-lbl">Exercises</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Quick-Tap Exercise</div>
+        <div class="chip-row" id="muscle-chips">
+          <div class="chip active" onclick="selectMuscle('Chest', this)">Chest</div>
+          <div class="chip" onclick="selectMuscle('Back', this)">Back</div>
+          <div class="chip" onclick="selectMuscle('Legs', this)">Legs</div>
+          <div class="chip" onclick="selectMuscle('Shoulders', this)">Shoulders</div>
+          <div class="chip" onclick="selectMuscle('Arms', this)">Arms</div>
+        </div>
+        <div class="chip-row" id="exercise-chips" style="margin-top:8px;"></div>
+
+        <input id="ex-name" placeholder="Or type exercise name..." />
+        <div class="input-row">
+          <input id="ex-sets" type="number" inputmode="numeric" placeholder="Sets" value="3" />
+          <input id="ex-reps" type="number" inputmode="numeric" placeholder="Reps" value="10" />
+          <input id="ex-weight" type="number" inputmode="decimal" placeholder="kg" />
+        </div>
+        <button class="btn-primary" onclick="addLog()">+ LOG SET & START REST</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Today's Session</span>
+          <span style="color:var(--danger); cursor:pointer; font-size:0.72rem;" onclick="clearToday()">Clear</span>
+        </div>
+        <div id="log-list">
+          <div style="color:var(--muted); font-size:0.85rem; text-align:center; padding:12px 0;">
+            Tap an exercise above to log your first set.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: SMART ZERO-TYPING AI COACH -->
+    <div id="tab-coach" class="hidden">
+      <div class="card">
+        <div class="card-title">Your Saved Profile (1-Tap)</div>
+
+        <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">GOAL</div>
+        <div class="chip-row" id="prof-goal">
+          <div class="chip" onclick="setPref('goal','Build Muscle',this)">Build Muscle</div>
+          <div class="chip" onclick="setPref('goal','Fat Loss',this)">Fat Loss</div>
+          <div class="chip" onclick="setPref('goal','Strength',this)">Strength</div>
+        </div>
+
+        <div style="font-size:0.75rem; color:var(--muted); margin:10px 0 4px 0;">EXPERIENCE</div>
+        <div class="chip-row" id="prof-level">
+          <div class="chip" onclick="setPref('level','Beginner',this)">Beginner</div>
+          <div class="chip" onclick="setPref('level','Intermediate',this)">Intermediate</div>
+        </div>
+
+        <div style="font-size:0.75rem; color:var(--muted); margin:10px 0 4px 0;">TODAY'S FOCUS</div>
+        <div class="chip-row" id="prof-focus">
+          <div class="chip" onclick="setPref('focus','Full Body',this)">Full Body</div>
+          <div class="chip" onclick="setPref('focus','Push (Chest/Shoulders/Triceps)',this)">Push</div>
+          <div class="chip" onclick="setPref('focus','Pull (Back/Biceps)',this)">Pull</div>
+          <div class="chip" onclick="setPref('focus','Legs & Core',this)">Legs</div>
+        </div>
+
+        <button class="btn-primary" onclick="generateSmartWorkout()">⚡ BUILD TODAY'S WORKOUT</button>
+
+        <details style="margin-top:12px;">
+          <summary style="font-size:0.8rem; color:var(--muted); cursor:pointer;">Optional: Ask a custom question</summary>
+          <textarea id="custom-prompt" rows="2" placeholder="e.g. My lower back hurts on squats, what should I do?"></textarea>
+          <button class="btn-secondary" style="width:100%; margin-top:8px;" onclick="askCustomCoach()">Ask Coach</button>
+        </details>
+      </div>
+
+      <div id="coach-status" style="text-align:center; color:var(--volt); font-weight:800; font-size:0.9rem; margin:10px 0;"></div>
+      <div id="coach-results"></div>
+    </div>
+
+    <!-- TAB 3: TIMER & STOPWATCH -->
+    <div id="tab-timer" class="hidden">
+      <div class="card">
+        <div class="mode-switch">
+          <button id="mode-cd" class="mode-btn active" onclick="setTimerMode('countdown')">REST TIMER</button>
+          <button id="mode-sw" class="mode-btn" onclick="setTimerMode('stopwatch')">STOPWATCH</button>
+        </div>
+
+        <div id="cd-presets" class="chip-row" style="justify-content:center;">
+          <div class="chip" onclick="setCountdown(45)">45s</div>
+          <div class="chip active" onclick="setCountdown(90)">90s</div>
+          <div class="chip" onclick="setCountdown(120)">2m</div>
+          <div class="chip" onclick="setCountdown(180)">3m</div>
+        </div>
+
+        <div id="main-clock" class="clock-display">01:30</div>
+
+        <button id="stop-alarm-btn" class="btn-primary hidden" style="background:var(--danger); color:#fff; margin-bottom:10px;" onclick="stopAlarm()">
+          🔕 STOP ALARM & VIBRATION
+        </button>
+
+        <div class="timer-controls">
+          <button id="timer-start-btn" class="btn-primary" style="margin-top:0;" onclick="toggleTimer()">START</button>
+          <button id="timer-sec-btn" class="btn-secondary" onclick="secondaryTimerAction()">RESET</button>
+        </div>
+
+        <div id="lap-list" style="margin-top:14px;"></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: SETTINGS -->
+    <div id="tab-settings" class="hidden">
+      <div class="card">
+        <div class="card-title">Google AI Studio Key</div>
+        <p style="font-size:0.82rem; color:var(--muted); margin-top:0;">
+          Stored locally on your device only. Powers the 1-Tap AI Coach.
+        </p>
+        <input id="api-key" type="password" placeholder="Paste Gemini API Key (AIza...)" />
+        <button class="btn-primary" onclick="saveKey()">SAVE API KEY</button>
+      </div>
+      <div class="card">
+        <div class="card-title">Alarm & Vibration Test</div>
+        <button class="btn-secondary" style="width:100%;" onclick="triggerAlarm(true)">🔊 Test Alarm Sound & Vibration</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- FLOATING NAVIGATION -->
+  <nav>
+    <button id="nav-log" class="active" onclick="switchTab('log')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M2 9v6M22 9v6M6 12h12"/></svg>
+      Workout
+    </button>
+    <button id="nav-coach" onclick="switchTab('coach')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      AI Coach
+    </button>
+    <button id="nav-timer" onclick="switchTab('timer')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>
+      Timer
+    </button>
+    <button id="nav-settings" onclick="switchTab('settings')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Setup
+    </button>
+  </nav>
+
+  <script>
+    // --- DATA & STATE ---
+    const EXERCISES = {
+      Chest: ['Bench Press', 'Incline Dumbbell Press', 'Cable Fly', 'Push-Ups', 'Chest Press Machine'],
+      Back: ['Lat Pulldown', 'Seated Cable Row', 'Barbell Row', 'Dumbbell Row', 'Face Pulls'],
+      Legs: ['Barbell Squat', 'Leg Press', 'Romanian Deadlift', 'Leg Extension', 'Calf Raises'],
+      Shoulders: ['Overhead Press', 'Lateral Raises', 'Rear Delt Fly', 'Arnold Press'],
+      Arms: ['Barbell Curl', 'Hammer Curl', 'Tricep Pushdown', 'Overhead Tricep Ext']
+    };
+
+    let logs = JSON.parse(localStorage.getItem('ip_logs') || '[]');
+    let prefs = JSON.parse(localStorage.getItem('ip_prefs') || '{"goal":"Build Muscle","level":"Beginner","focus":"Full Body"}');
+    let currentPlan = JSON.parse(localStorage.getItem('ip_plan') || '[]');
+    document.getElementById('api-key').value = localStorage.getItem('gemini_key') || '';
+
+    // --- NAVIGATION ---
+    function switchTab(tab) {
+      ['log', 'coach', 'timer', 'settings'].forEach(t => {
+        document.getElementById('tab-' + t).classList.add('hidden');
+        document.getElementById('nav-' + t).classList.remove('active');
+      });
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      document.getElementById('nav-' + tab).classList.add('active');
+    }
+
+    // --- WORKOUT LOGGER ---
+    function selectMuscle(muscle, el) {
+      document.querySelectorAll('#muscle-chips .chip').forEach(c => c.classList.remove('active'));
+      if (el) el.classList.add('active');
+      const box = document.getElementById('exercise-chips');
+      box.innerHTML = EXERCISES[muscle].map(ex =>
+        `<div class="chip" onclick="pickExercise('${ex}')">${ex}</div>`
+      ).join('');
+    }
+
+    function pickExercise(name) {
+      document.getElementById('ex-name').value = name;
+    }
+
+    function addLog() {
+      const name = document.getElementById('ex-name').value.trim();
+      const sets = parseInt(document.getElementById('ex-sets').value) || 0;
+      const reps = parseInt(document.getElementById('ex-reps').value) || 0;
+      const weight = parseFloat(document.getElementById('ex-weight').value) || 0;
+      if (!name || !sets || !reps) return alert('Pick or type an exercise, sets, and reps.');
+
+      logs.unshift({ id: Date.now(), name, sets, reps, weight, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+      localStorage.setItem('ip_logs', JSON.stringify(logs));
+      renderLogs();
+
+      // Auto-start 90s rest timer in background
+      setTimerMode('countdown');
+      setCountdown(90);
+      startTimer();
+    }
+
+    function clearToday() {
+      if (!logs.length) return;
+      logs = [];
+      localStorage.setItem('ip_logs', JSON.stringify(logs));
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const list = document.getElementById('log-list');
+      const totalSets = logs.reduce((s, l) => s + l.sets, 0);
+      const totalVol = logs.reduce((s, l) => s + (l.sets * l.reps * l.weight), 0);
+      const uniqueEx = new Set(logs.map(l => l.name)).size;
+
+      document.getElementById('stat-sets').textContent = totalSets;
+      document.getElementById('stat-vol').textContent = Math.round(totalVol);
+      document.getElementById('stat-ex').textContent = uniqueEx;
+
+      if (!logs.length) {
+        list.innerHTML = `<div style="color:var(--muted); font-size:0.85rem; text-align:center; padding:12px 0;">Tap an exercise above to log your first set.</div>`;
+        return;
+      }
+
+      list.innerHTML = logs.map(l => `
+        <div class="log-item">
+          <div>
+            <div class="log-name">${l.name}</div>
+            <div class="log-meta">${l.time}</div>
+          </div>
+          <div class="log-badge">${l.sets} × ${l.reps} @ ${l.weight}kg</div>
+        </div>
+      `).join('');
+    }
+
+    // --- TIMER & STOPWATCH + ALARM & VIBRATION ---
+    let timerMode = 'countdown'; // 'countdown' or 'stopwatch'
+    let cdDuration = 90;
+    let remainingMs = 90000;
+    let swElapsedMs = 0;
+    let timerRunning = false;
+    let lastTick = 0;
+    let timerInterval = null;
+    let alarmInterval = null;
+    let audioCtx = null;
+    let laps = [];
+
+    function formatMs(ms, showTenths = false) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const s = String(totalSec % 60).padStart(2, '0');
+      if (!showTenths) return `${m}:${s}`;
+      const flSec = Math.floor(ms / 1000);
+      const mm = String(Math.floor(flSec / 60)).padStart(2, '0');
+      const ss = String(flSec % 60).padStart(2, '0');
+      const t = Math.floor((ms % 1000) / 100);
+      return `${mm}:${ss}.${t}`;
+    }
+
+    function updateClockUI() {
+      const main = document.getElementById('main-clock');
+      const mini = document.getElementById('mini-clock');
+      const pill = document.getElementById('top-timer-pill');
+      if (timerMode === 'countdown') {
+        const txt = formatMs(remainingMs, false);
+        main.textContent = txt;
+        mini.textContent = txt;
+      } else {
+        main.textContent = formatMs(swElapsedMs, true);
+        mini.textContent = formatMs(swElapsedMs, false);
+      }
+      pill.classList.toggle('running', timerRunning);
+      document.getElementById('timer-start-btn').textContent = timerRunning ? 'PAUSE' : 'START';
+      document.getElementById('timer-sec-btn').textContent = (timerMode === 'stopwatch' && timerRunning) ? 'LAP' : 'RESET';
+    }
+
+    function setTimerMode(mode) {
+      stopTimer();
+      stopAlarm();
+      timerMode = mode;
+      document.getElementById('mode-cd').classList.toggle('active', mode === 'countdown');
+      document.getElementById('mode-sw').classList.toggle('active', mode === 'stopwatch');
+      document.getElementById('cd-presets').classList.toggle('hidden', mode !== 'countdown');
+      document.getElementById('lap-list').innerHTML = '';
+      laps = [];
+      updateClockUI();
+    }
+
+    function setCountdown(sec) {
+      stopTimer();
+      stopAlarm();
+      cdDuration = sec;
+      remainingMs = sec * 1000;
+      document.querySelectorAll('#cd-presets .chip').forEach(c => {
+        c.classList.toggle('active', c.textContent === (sec >= 120 ? (sec/60)+'m' : sec+'s'));
+      });
+      updateClockUI();
+    }
+
+    function toggleTimer() {
+      if (timerRunning) stopTimer();
+      else startTimer();
+    }
+
+    function startTimer() {
+      if (timerRunning) return;
+      stopAlarm();
+      // Unlock Web Audio on user tap
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      if (timerMode === 'countdown' && remainingMs <= 0) remainingMs = cdDuration * 1000;
+      timerRunning = true;
+      lastTick = performance.now();
+      timerInterval = setInterval(() => {
+        const now = performance.now();
+        const dt = now - lastTick;
+        lastTick = now;
+
+        if (timerMode === 'countdown') {
+          remainingMs -= dt;
+          if (remainingMs <= 0) {
+            remainingMs = 0;
+            stopTimer();
+            triggerAlarm(false);
+          }
+        } else {
+          swElapsedMs += dt;
+        }
+        updateClockUI();
+      }, 80);
+      updateClockUI();
+    }
+
+    function stopTimer() {
+      timerRunning = false;
+      clearInterval(timerInterval);
+      updateClockUI();
+    }
+
+    function secondaryTimerAction() {
+      if (timerMode === 'stopwatch' && timerRunning) {
+        laps.unshift(formatMs(swElapsedMs, true));
+        document.getElementById('lap-list').innerHTML = laps.map((l, i) =>
+          `<div class="lap-item"><span>Lap ${laps.length - i}</span><strong>${l}</strong></div>`
+        ).join('');
+      } else {
+        stopTimer();
+        stopAlarm();
+        remainingMs = cdDuration * 1000;
+        swElapsedMs = 0;
+        laps = [];
+        document.getElementById('lap-list').innerHTML = '';
+        updateClockUI();
+      }
+    }
+
+    function beepOnce() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } catch (e) {}
+    }
+
+    function triggerAlarm(isTest) {
+      document.getElementById('main-clock').classList.add('alerting');
+      document.getElementById('stop-alarm-btn').classList.remove('hidden');
+      beepOnce();
+      if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 600]);
+
+      if (!isTest) {
+        alarmInterval = setInterval(() => {
+          beepOnce();
+          if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+        }, 1400);
+      } else {
+        setTimeout(stopAlarm, 1600);
+      }
+    }
+
+    function stopAlarm() {
+      clearInterval(alarmInterval);
+      if (navigator.vibrate) navigator.vibrate(0);
+      document.getElementById('main-clock').classList.remove('alerting');
+      document.getElementById('stop-alarm-btn').classList.add('hidden');
+    }
+
+    // --- ZERO-TYPING SMART AI COACH ---
+    function initPrefsUI() {
+      ['goal', 'level', 'focus'].forEach(key => {
+        document.querySelectorAll(`#prof-${key} .chip`).forEach(c => {
+          c.classList.toggle('active', c.textContent === prefs[key] || c.getAttribute('onclick').includes(prefs[key]));
+        });
+      });
+      renderCoachCards();
+    }
+
+    function setPref(key, val, el) {
+      prefs[key] = val;
+      localStorage.setItem('ip_prefs', JSON.stringify(prefs));
+      el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    async function callGeminiJSON(promptText) {
+      const key = localStorage.getItem('gemini_key');
+      if (!key) {
+        alert('Tap Setup tab and paste your Google AI Studio API key first.');
+        switchTab('settings');
+        return null;
+      }
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+      const data = await res.json();
+      const raw = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      return raw ? JSON.parse(raw) : null;
+    }
+
+    async function generateSmartWorkout() {
+      const status = document.getElementById('coach-status');
+      status.textContent = '⚡ Building your personalized session...';
+      const recent = logs.slice(0, 5).map(l => l.name).join(', ') || 'None yet';
+
+      const prompt = `Create a gym workout of 5 exercises for a ${prefs.level} lifter whose goal is ${prefs.goal} focusing on ${prefs.focus}. Recently logged exercises: ${recent}.
+      Return ONLY valid JSON array of objects with exact keys:
+      [{"name":"Exercise Name","sets":3,"reps":"10-12","rest":90,"cue":"1 short beginner form tip"}]`;
+
+      try {
+        const plan = await callGeminiJSON(prompt);
+        if (plan && Array.isArray(plan)) {
+          currentPlan = plan;
+          localStorage.setItem('ip_plan', JSON.stringify(currentPlan));
+          renderCoachCards();
+          status.textContent = '';
+        } else {
+          status.textContent = 'Could not generate plan. Check your API key.';
+        }
+      } catch (e) {
+        status.textContent = 'Network or API error. Check connection & key.';
+      }
+    }
+
+    async function swapExercise(index) {
+      const ex = currentPlan[index];
+      const status = document.getElementById('coach-status');
+      status.textContent = `🔄 Swapping ${ex.name}...`;
+
+      const prompt = `Suggest 1 alternative gym exercise replacing "${ex.name}" targeting the same muscle group for a ${prefs.level} user.
+      Return ONLY a single JSON object: {"name":"New Exercise","sets":${ex.sets},"reps":"${ex.reps}","rest":${ex.rest},"cue":"1 short beginner form tip"}`;
+
+      try {
+        const replacement = await callGeminiJSON(prompt);
+        if (replacement && replacement.name) {
+          currentPlan[index] = replacement;
+          localStorage.setItem('ip_plan', JSON.stringify(currentPlan));
+          renderCoachCards();
+        }
+      } catch (e) {}
+      status.textContent = '';
+    }
+
+    function loadIntoLogger(name, sets, reps) {
+      switchTab('log');
+      document.getElementById('ex-name').value = name;
+      document.getElementById('ex-sets').value = sets;
+      document.getElementById('ex-reps').value = parseInt(reps) || 10;
+    }
+
+    function startExerciseRest(sec) {
+      switchTab('timer');
+      setTimerMode('countdown');
+      setCountdown(sec || 90);
+      startTimer();
+    }
+
+    function renderCoachCards() {
+      const box = document.getElementById('coach-results');
+      if (!currentPlan.length) return;
+      box.innerHTML = currentPlan.map((ex, idx) => `
+        <div class="coach-card">
+          <div class="coach-card-header">
+            <div>
+              <div class="coach-ex-title">${ex.name}</div>
+              <div class="coach-ex-sub">${ex.sets} Sets × ${ex.reps} Reps • ${ex.rest}s Rest</div>
+            </div>
+            <button class="mini-btn" onclick="swapExercise(${idx})">🔄 Swap</button>
+          </div>
+          <div class="coach-tip">💡 ${ex.cue}</div>
+          <div class="coach-actions">
+            <button class="mini-btn volt" onclick="loadIntoLogger('${ex.name.replace(/'/g, "\\'")}', ${ex.sets}, '${ex.reps}')">+ Log This</button>
+            <button class="mini-btn" onclick="startExerciseRest(${ex.rest})">⏱ ${ex.rest}s Rest</button>
+            <a class="mini-btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' proper form tutorial')}" target="_blank">▶ Form Video</a>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function askCustomCoach() {
+      const q = document.getElementById('custom-prompt').value.trim();
+      const key = localStorage.getItem('gemini_key');
+      const status = document.getElementById('coach-status');
+      if (!q || !key) return;
+      status.textContent = 'Coach is thinking...';
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `User profile: ${prefs.level}, Goal: ${prefs.goal}. Give a concise, practical answer in 3 bullet points max: ${q}` }] }]
+          })
+        });
+        const data = await res.json();
+        const ans = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.';
+        document.getElementById('coach-results').innerHTML = `<div class="coach-card" style="white-space:pre-wrap; line-height:1.5; font-size:0.88rem;">${ans}</div>` + document.getElementById('coach-results').innerHTML;
+      } catch (e) {}
+      status.textContent = '';
+    }
+
+    function saveKey() {
+      localStorage.setItem('gemini_key', document.getElementById('api-key').value.trim());
+      alert('API Key saved!');
+    }
+
+    // INIT
+    selectMuscle('Chest', document.querySelector('#muscle-chips .chip'));
+    renderLogs();
+    initPrefsUI();
+    updateClockUI();
+  </script>
+</body>
+</html>
